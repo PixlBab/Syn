@@ -75,7 +75,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
 </svg>
 <header>
   <div><h1>My Synesthesia Palette</h1><div class="sub" id="count"></div><div class="sub" id="sync"></div></div>
-  <div style="display:flex;gap:8px"><button id="exp">Export for GitHub</button><button class="primary" id="add">+ Add entry</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="pub" class="primary" hidden>Publish to site</button><button id="pubset" hidden title="Publish settings">⚙</button><button id="exp">Export for GitHub</button><button class="primary" id="add">+ Add entry</button></div>
 </header>
 <main id="grid"></main>
 
@@ -91,6 +91,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
       <button class="primary" id="close1">Close</button>
     </div>
   </div>
+  <div class="body" id="setup" hidden><div>Paste a GitHub token so this page can update <b>entries.json</b> for you. On GitHub: Settings, Developer settings, Fine-grained tokens. Pick only this repo and give it <b>Contents: Read and write</b>.</div><input type="text" id="gtok" placeholder="github_pat_..." autocomplete="off" spellcheck="false"><input type="text" id="grepo" placeholder="yourname/reponame" spellcheck="false"><div class="actions"><button class="primary" id="gsave">Save and publish</button><button id="gcancel">Cancel</button></div><div class="sub" style="font-size:14px">The token stays in this browser only.</div></div>
   <div class="body" id="xport" hidden><div>Copy this text. On GitHub open <b>entries.json</b> in your repo, click the pencil to edit, replace everything with this text and commit. (No entries.json yet? Add file, then Create new file.)</div><textarea id="xta" readonly style="min-height:160px"></textarea><div class="actions"><button class="primary" id="xcopy">Copy</button><button id="xclose">Close</button></div></div>
   <div class="body" id="form" hidden>
     <div><label>Picture</label><input type="file" id="file" accept="image/*"></div>
@@ -127,8 +128,8 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
   var col=null,localItems=[];
   function setSync(t){$('sync').textContent=t}
   function syncErr(e){setSync('⚠ Could not sync'+(e&&e.code==='quota_exceeded'?' (storage full)':'')+'. Latest change may not be saved.')}
-  function put(o){if(col){col.doc(o.id).set(o).catch(syncErr)}else lput(o)}
-  function rm(id){if(col){col.doc(id).delete().catch(syncErr)}else lrm(id)}
+  function put(o){if(col){col.doc(o.id).set(o).catch(syncErr)}else{lput(o);schedule()}}
+  function rm(id){if(col){col.doc(id).delete().catch(syncErr)}else{lrm(id);schedule()}}
   function initCloud(){
     if(!window.claude||!window.claude.use)return setSync('Saved on this device only');
     Promise.all([window.claude.use('db'),window.claude.use('user')]).then(function(r){
@@ -177,6 +178,39 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     try{navigator.clipboard.writeText(t.value).then(done,function(){document.execCommand('copy');done()})}catch(e){document.execCommand('copy');done()}
   };
 
+  var OWNERGH=/github\.io$/i.test(location.hostname)&&/[?&]edit\b/.test(location.search)&&!/[?&]view\b/.test(location.search);
+  var ptimer=null;
+  function guessRepo(){var o=location.hostname.split('.')[0],p=location.pathname.split('/').filter(Boolean)[0];return (p&&!/\.html?$/i.test(p))?o+'/'+p:o+'/'+location.hostname}
+  function cfg(){var t='',r='';try{t=localStorage.getItem('synTok')||'';r=localStorage.getItem('synRepo')||''}catch(e){}return {t:t,r:r||guessRepo()}}
+  function b64(s){return btoa(unescape(encodeURIComponent(s)))}
+  function openSetup(){var c=cfg();$('gtok').value=c.t;$('grepo').value=c.r;$('bar').style.background='#fff';show('setup');if(!dlg.open)dlg.showModal()}
+  function schedule(){if(!OWNERGH||!cfg().t)return;clearTimeout(ptimer);setSync('Changes pending...');ptimer=setTimeout(publish,2500)}
+  function publish(){
+    var c=cfg();if(!c.t)return openSetup();
+    var h={Authorization:'Bearer '+c.t,Accept:'application/vnd.github+json'},api='https://api.github.com/repos/'+c.r+'/contents/';
+    setSync('Publishing...');
+    fetch(api,{headers:h}).then(function(r){
+      if(r.status===401)throw 'Token was rejected. Open the gear button and paste it again.';
+      if(!r.ok)throw 'Could not reach '+c.r+'. Check the repo name and that the token can access it.';
+      return r.json();
+    }).then(function(list){
+      var f=Array.isArray(list)?list.filter(function(x){return x.name==='entries.json'})[0]:null;
+      var body={message:'Update entries',content:b64(JSON.stringify(items))};if(f)body.sha=f.sha;
+      return fetch(api+'entries.json',{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},h),body:JSON.stringify(body)});
+    }).then(function(r){
+      if(!r.ok)throw 'GitHub refused the update ('+r.status+'). Check the token has Contents: Read and write.';
+      setSync('Published. The site updates in a minute or two.');
+    }).catch(function(e){setSync('⚠ '+(typeof e==='string'?e:'Could not publish. Check your connection.'))});
+  }
+  $('pub').onclick=function(){if(cfg().t)publish();else openSetup()};
+  $('pubset').onclick=openSetup;
+  $('gcancel').onclick=function(){dlg.close()};
+  $('gsave').onclick=function(){
+    var t=$('gtok').value.trim(),r=$('grepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/$/,'');
+    try{localStorage.setItem('synTok',t);localStorage.setItem('synRepo',r)}catch(e){}
+    dlg.close();if(t)publish();
+  };
+
   function hsl(hex){
     var r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
     var mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn,h=0,s=0;
@@ -216,7 +250,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     });
   }
 
-  function show(which){$('view').hidden=which!=='view';$('form').hidden=which!=='form';$('xport').hidden=which!=='xport'}
+  function show(which){$('view').hidden=which!=='view';$('form').hidden=which!=='form';$('xport').hidden=which!=='xport';$('setup').hidden=which!=='setup'}
   function showView(it){
     editing=it;show('view');
     $('bar').style.background=it.hex;
@@ -290,9 +324,10 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     $('add').hidden=true;$('exp').hidden=true;$('edit').hidden=true;$('del').hidden=true;
     fetch('entries.json',{cache:'no-cache'}).then(function(r){return r.json()}).then(function(a){items=a;render()}).catch(function(){items=[];render()});
   }else{
+    if(OWNERGH){$('pub').hidden=false;$('pubset').hidden=false}
     openDB().then(loadAll).then(function(a){items=a;localItems=a;render();
       if(!a.length&&/github\.io$/i.test(location.hostname)){fetch('entries.json',{cache:'no-cache'}).then(function(r){return r.json()}).then(function(s){items=s;localItems=s;s.forEach(lput);render()}).catch(function(){})}
-      whenClaude(function(c){if(c)initCloud();else setSync('Owner mode: changes save in this browser only. Click Export, then update entries.json on GitHub.')})});  }
+      whenClaude(function(c){if(c)initCloud();else setSync(cfg().t?'Owner mode: changes publish to your site automatically.':'Owner mode: click Publish to site to connect GitHub once. After that, changes publish automatically.')})});  }
 })();
 </script>
 </body>
