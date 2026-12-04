@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>My Synesthesia Palette</title>
+<title>Synesthesia Palette Diary</title>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#ff8f33;--fg:#fff;--muted:#fff1e0;--card:#e5690f;--line:rgba(255,255,255,.55);--accent:#fff;
@@ -45,7 +45,11 @@ textarea{min-height:90px;resize:vertical}
 input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-radius:10px;background:none;padding:2px;cursor:pointer}
 .actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .note{white-space:pre-wrap;margin:0}
-.hex{font:600 15px ui-monospace,Menlo,monospace}
+.hex{font:600 28px ui-monospace,Menlo,monospace;display:flex;align-items:center;justify-content:center;gap:12px}
+.sw{width:28px;height:28px;border-radius:8px;border:2px solid #fff;display:inline-block;flex:none}
+#q{width:min(380px,88vw);padding:10px 18px;border-radius:999px;border:2px solid #fff;background:#ffffff26;color:#fff;font:inherit;text-align:center;outline:none}
+#q::placeholder{color:#ffffffc8}
+#q:focus{background:#ffffff40}
 </style>
 </head>
 <body>
@@ -75,8 +79,9 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
 </g>
 </svg>
 <header>
-  <div><h1>My Synesthesia Palette</h1><div class="sub" id="count"></div><div class="sub" id="sync"></div></div>
+  <div><h1>Synesthesia Palette Diary</h1><div class="sub" id="count"></div><div class="sub" id="sync"></div></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="pub" class="primary" hidden>Publish to site</button><button id="pubset" hidden title="Publish settings">⚙</button><button id="exp" hidden>Export for GitHub</button><button class="primary" id="add" hidden>+ Add entry</button></div>
+  <input type="search" id="q" placeholder="Search descriptions..." aria-label="Search descriptions" autocomplete="off">
 </header>
 <main id="grid"></main>
 
@@ -236,9 +241,12 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
 
   function render(){
     var g=$('grid');g.innerHTML='';
-    $('count').textContent=items.length+(items.length===1?' entry':' entries')+' · sorted by color';
+    var words=($('q').value||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var list=sorted().filter(function(it){var n=(it.note||'').toLowerCase();return words.every(function(w){return n.indexOf(w)>-1})});
+    $('count').textContent=(words.length?list.length+' of '+items.length:items.length)+(items.length===1?' entry':' entries')+' · sorted by color';
     if(!items.length){g.innerHTML='<div class="empty">No entries yet. Add your first color association.</div>';return}
-    sorted().forEach(function(it){
+    if(!list.length){g.innerHTML='<div class="empty">Nothing matches that word.</div>';return}
+    list.forEach(function(it){
       var t=document.createElement('button');
       t.className='tile'+(it.img?'':' noimg');
       t.style.background=it.hex;t.title=it.hex;
@@ -257,9 +265,9 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     editing=it;show('view');
     $('bar').style.background=it.hex;
     
-    $('vhex').textContent=it.hex.toUpperCase();
+    var vh=$('vhex');vh.innerHTML='<i class="sw"></i><span></span>';vh.firstChild.style.background=it.hex;vh.lastChild.textContent=it.hex.toUpperCase();
     $('vnote').textContent=it.note||'(no note)';
-    var p=$('vpic');p.hidden=!it.img;if(it.img)p.src=it.img;
+    var p=$('vpic');p.hidden=!it.img;p.style.background=it.hex;if(it.img)p.src=it.img;
     if(!dlg.open)dlg.showModal();
   }
   function showForm(it){
@@ -308,6 +316,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     if(editing){items=items.map(function(x){return x.id===o.id?o:x})}else items.push(o);
     put(o);render();dlg.close();
   };
+  $('q').oninput=function(){render()};
   $('add').onclick=function(){if(OWNER)showForm(null)};
   $('edit').onclick=function(){if(OWNER)showForm(editing)};
   $('cancel').onclick=function(){dlg.close()};
