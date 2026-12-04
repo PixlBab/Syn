@@ -35,6 +35,7 @@ button.danger{color:#fff;background:#c0341d;border-color:#ffffff88}
 dialog{border:0;border-radius:18px;padding:0;background:var(--card);color:var(--fg);width:min(480px,94vw);max-height:92vh;box-shadow:0 20px 60px #0007}
 dialog::backdrop{background:#0008}
 .bar{height:56px}
+[hidden]{display:none!important}
 .body{padding:18px 22px 22px;display:grid;gap:12px;text-align:center}
 .body img.pic{width:100%;max-height:300px;object-fit:contain;border-radius:10px;background:var(--bg)}
 label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
@@ -75,7 +76,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
 </svg>
 <header>
   <div><h1>My Synesthesia Palette</h1><div class="sub" id="count"></div><div class="sub" id="sync"></div></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="pub" class="primary" hidden>Publish to site</button><button id="pubset" hidden title="Publish settings">⚙</button><button id="exp">Export for GitHub</button><button class="primary" id="add">+ Add entry</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="pub" class="primary" hidden>Publish to site</button><button id="pubset" hidden title="Publish settings">⚙</button><button id="exp" hidden>Export for GitHub</button><button class="primary" id="add" hidden>+ Add entry</button></div>
 </header>
 <main id="grid"></main>
 
@@ -83,11 +84,12 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
   <div class="bar" id="bar"></div>
   <div class="body" id="view" hidden>
     <img class="pic" id="vpic" alt="">
+    
     <div class="hex" id="vhex"></div>
     <p class="note" id="vnote"></p>
     <div class="actions">
-      <button class="danger" id="del">Delete</button>
-      <button id="edit">Edit</button>
+      <button class="danger" id="del" hidden>Delete</button>
+      <button id="edit" hidden>Edit</button>
       <button class="primary" id="close1">Close</button>
     </div>
   </div>
@@ -179,7 +181,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
   };
 
   var OWNERGH=/github\.io$/i.test(location.hostname)&&/[?&]edit\b/.test(location.search)&&!/[?&]view\b/.test(location.search);
-  var ptimer=null;
+  var ptimer=null,OWNER=false;
   function guessRepo(){var o=location.hostname.split('.')[0],p=location.pathname.split('/').filter(Boolean)[0];return (p&&!/\.html?$/i.test(p))?o+'/'+p:o+'/'+location.hostname}
   function cfg(){var t='',r='';try{t=localStorage.getItem('synTok')||'';r=localStorage.getItem('synRepo')||''}catch(e){}return {t:t,r:r||guessRepo()}}
   function b64(s){return btoa(unescape(encodeURIComponent(s)))}
@@ -254,6 +256,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
   function showView(it){
     editing=it;show('view');
     $('bar').style.background=it.hex;
+    
     $('vhex').textContent=it.hex.toUpperCase();
     $('vnote').textContent=it.note||'(no note)';
     var p=$('vpic');p.hidden=!it.img;if(it.img)p.src=it.img;
@@ -305,12 +308,12 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     if(editing){items=items.map(function(x){return x.id===o.id?o:x})}else items.push(o);
     put(o);render();dlg.close();
   };
-  $('add').onclick=function(){showForm(null)};
-  $('edit').onclick=function(){showForm(editing)};
+  $('add').onclick=function(){if(OWNER)showForm(null)};
+  $('edit').onclick=function(){if(OWNER)showForm(editing)};
   $('cancel').onclick=function(){dlg.close()};
   $('close1').onclick=function(){dlg.close()};
   $('del').onclick=function(){
-    var b=$('del');
+    if(!OWNER)return;var b=$('del');
     if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Click again to confirm';
       setTimeout(function(){b.dataset.sure='';b.textContent='Delete'},3000);return}
     b.dataset.sure='';b.textContent='Delete';
@@ -324,6 +327,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     $('add').hidden=true;$('exp').hidden=true;$('edit').hidden=true;$('del').hidden=true;
     fetch('entries.json',{cache:'no-cache'}).then(function(r){return r.json()}).then(function(a){items=a;render()}).catch(function(){items=[];render()});
   }else{
+    OWNER=true;['add','exp','edit','del'].forEach(function(i){$(i).hidden=false});
     if(OWNERGH){$('pub').hidden=false;$('pubset').hidden=false}
     openDB().then(loadAll).then(function(a){items=a;localItems=a;render();
       if(!a.length&&/github\.io$/i.test(location.hostname)){fetch('entries.json',{cache:'no-cache'}).then(function(r){return r.json()}).then(function(s){items=s;localItems=s;s.forEach(lput);render()}).catch(function(){})}
