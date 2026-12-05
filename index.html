@@ -57,6 +57,8 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
 #q{width:min(380px,88vw);padding:10px 18px;border-radius:999px;border:2px solid #fff;background:#ffffff26;color:#fff;font:inherit;text-align:center;outline:none}
 #q::placeholder{color:#ffffffc8}
 #q:focus{background:#ffffff40}
+#srt{padding:10px 18px;border-radius:999px;border:2px solid #fff;background:#ffffff26;color:#fff;font:inherit;text-align:center;cursor:pointer;outline:none}
+#srt option{color:#25222b;background:#fff}
 </style>
 </head>
 <body>
@@ -88,7 +90,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
 <header>
   <div><h1>Synesthesia Palette Diary</h1><div class="sub" id="count"></div><div class="sub" id="sync"></div></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="pub" class="primary" hidden>Publish to site</button><button id="pubset" hidden title="Publish settings">⚙</button><button id="exp" hidden>Export for GitHub</button><button class="primary" id="add" hidden>+ Add entry</button></div>
-  <input type="search" id="q" placeholder="Search descriptions..." aria-label="Search descriptions" autocomplete="off">
+  <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><input type="search" id="q" placeholder="Search descriptions..." aria-label="Search descriptions" autocomplete="off"><select id="srt" aria-label="Sort order"><option value="color">Sort by color</option><option value="hi">Sort by stars: high to low</option><option value="lo">Sort by stars: low to high</option></select></div>
 </header>
 <main id="grid"></main>
 
@@ -240,6 +242,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
   }
   function sorted(){
     return items.slice().sort(function(a,b){
+      var mode=$('srt').value;if(mode!=='color'){var dr=(b.rating||0)-(a.rating||0);if(mode==='lo')dr=-dr;if(dr)return dr}
       var x=hsl(a.hex),y=hsl(b.hex),gx=x.s<0.1?1:0,gy=y.s<0.1?1:0;
       if(gx!==gy)return gx-gy;
       if(gx)return y.l-x.l;
@@ -251,7 +254,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     var g=$('grid');g.innerHTML='';
     var words=($('q').value||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
     var list=sorted().filter(function(it){var n=(it.note||'').toLowerCase();return words.every(function(w){return n.indexOf(w)>-1})});
-    $('count').textContent=(words.length?list.length+' of '+items.length:items.length)+(items.length===1?' entry':' entries')+' · sorted by color';
+    $('count').textContent=(words.length?list.length+' of '+items.length:items.length)+(items.length===1?' entry':' entries')+' · sorted by '+($('srt').value==='color'?'color':'stars');
     if(!items.length){g.innerHTML='<div class="empty">No entries yet. Add your first color association.</div>';return}
     if(!list.length){g.innerHTML='<div class="empty">Nothing matches that word.</div>';return}
     list.forEach(function(it){
@@ -341,6 +344,7 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
     put(o);render();dlg.close();
   };
   $('q').oninput=function(){render()};
+  $('srt').onchange=function(){render()};
   $('add').onclick=function(){if(OWNER)showForm(null)};
   $('edit').onclick=function(){if(OWNER)showForm(editing)};
   $('cancel').onclick=function(){dlg.close()};
@@ -369,3 +373,4 @@ input[type=color]{width:52px;height:42px;border:1px solid var(--line);border-rad
 </script>
 </body>
 </html>
+
